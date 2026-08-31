@@ -10,15 +10,19 @@ import csv
 import pathlib
 import sys
 
+import io
+
 import numpy as np
 import torch
 import torchvision
 import trimesh
+from PIL import Image
 from scipy.optimize import brentq
-import os 
+import os
 
 DEVICE = torch.device("cpu")
 BODY_DENSITY = 1010.0
+MAX_IMAGE_SIDE = 512  # long side, px
 
 
 def load_nlf_model(model_path: pathlib.Path):
@@ -31,8 +35,27 @@ def load_nlf_model(model_path: pathlib.Path):
     return model
 
 
+def load_jpeg_bytes_capped(image_path: pathlib.Path) -> bytes:
+    """Normalize the photo to JPEG, downscaled so its long side is at most
+    MAX_IMAGE_SIDE. Full-resolution phone photos (4000px+) make the NLF
+    person detector silently find 0 people instead of erroring."""
+    with Image.open(image_path) as img:
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        w, h = img.size
+        long_side = max(w, h)
+        if long_side > MAX_IMAGE_SIDE:
+            scale = MAX_IMAGE_SIDE / long_side
+            img = img.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=92)
+        return out.getvalue()
+
+
 def detect_betas(model, image_path: pathlib.Path) -> torch.Tensor:
-    image = torchvision.io.read_image(str(image_path)).to(DEVICE)  # (3, H, W) uint8
+    image_bytes = load_jpeg_bytes_capped(image_path)
+    buffer = torch.frombuffer(bytearray(image_bytes), dtype=torch.uint8)
+    image = torchvision.io.decode_image(buffer).to(DEVICE)  # (3, H, W) uint8
     frame_batch = image.unsqueeze(0)
     with torch.inference_mode():
         pred = model.detect_smpl_batched(frame_batch, model_name="smplx")

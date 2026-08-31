@@ -70,17 +70,25 @@ def load_smplx_body_model():
     return smplx.SMPLX(str(SMPLX_MODEL_PATH), num_betas=10, use_pca=False).to(DEVICE).eval()
 
 
+MAX_IMAGE_SIDE = 512  # long side, px
+
+
 def ensure_jpeg_bytes(image_bytes: bytes) -> bytes:
-    """Detect the uploaded image's real format from its bytes (not the filename)
-    and convert it to JPEG if it isn't already, since the NLF pipeline only
-    accepts JPG."""
+    """Normalize an uploaded image to JPEG, downscaled so its long side is at
+    most MAX_IMAGE_SIDE. NLF requires JPEG input, and full-resolution phone
+    photos (e.g. 4000px+) make the person detector silently find 0 people
+    instead of erroring, so every upload gets capped here regardless of its
+    original format or size."""
     with Image.open(io.BytesIO(image_bytes)) as img:
-        if img.format == "JPEG":
-            return image_bytes
         if img.mode != "RGB":
             img = img.convert("RGB")
+        w, h = img.size
+        long_side = max(w, h)
+        if long_side > MAX_IMAGE_SIDE:
+            scale = MAX_IMAGE_SIDE / long_side
+            img = img.resize((round(w * scale), round(h * scale)), Image.LANCZOS)
         out = io.BytesIO()
-        img.save(out, format="JPEG", quality=95)
+        img.save(out, format="JPEG", quality=92)
         return out.getvalue()
 
 
