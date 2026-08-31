@@ -1,0 +1,21 @@
+# For CPU-only torch/torchvision wheels (recommended, esp. on Windows/Linux to
+# avoid pulling huge CUDA builds), install those first, then the rest:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+#
+# If you skip that step, plain `pip install -r requirements.txt` still works —
+# torchvision below pulls in a working torch on its own.
+
+smplfitter[pytorch]
+smplx
+trimesh
+scipy
+numpy
+requests
+tqdm
+torchvision  # measure_body.py imports this directly; not pulled in by any other dependency
+plotly  # imported by SMPL-Anthropometry/visualize.py, not declared in its own requirements
+fastapi
+uvicorn[standard]
+python-multipart  # required by FastAPI to parse multipart/form-data (image upload)
+Pillow  # backend/measurement.py uses this to convert non-JPG uploads to JPEG
