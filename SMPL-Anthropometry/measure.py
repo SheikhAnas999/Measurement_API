@@ -388,7 +388,7 @@ class MeasureSMPLX(Measurer):
     All the measurements are expressed in cm.
     '''
 
-    def __init__(self):
+    def __init__(self, gender: str = "NEUTRAL"):
         
         super().__init__()
 
@@ -397,7 +397,10 @@ class MeasureSMPLX(Measurer):
         self.body_model_path = os.path.join(self.body_model_root, 
                                             self.model_type)
 
-        self.faces = smplx.SMPLX(self.body_model_path, ext="pkl").faces
+        self.gender = gender.upper()
+        self.faces = smplx.SMPLX(
+            self.body_model_path, gender=self.gender, ext="pkl"
+        ).faces
         face_segmentation_path = os.path.join(self.body_model_path,
                                               f"{self.model_type}_body_parts_2_faces.json")
         self.face_segmentation = load_face_segmentation(face_segmentation_path)
@@ -427,7 +430,7 @@ class MeasureSMPLX(Measurer):
 
         joint_regressor = get_joint_regressor(self.model_type, 
                                               self.body_model_root,
-                                              gender="NEUTRAL", 
+                                              gender=self.gender,
                                               num_thetas=self.num_joints)
         joints = torch.matmul(joint_regressor, verts)
         self.joints = joints.numpy()
@@ -457,12 +460,12 @@ class MeasureSMPLX(Measurer):
 
 
 class MeasureBody():
-    def __new__(cls, model_type):
+    def __new__(cls, model_type, gender: str = "NEUTRAL"):
         model_type = model_type.lower()
         if model_type == 'smpl':
             return MeasureSMPL()
         elif model_type == 'smplx':
-            return MeasureSMPLX()
+            return MeasureSMPLX(gender=gender)
         else:
             raise NotImplementedError("Model type not defined")
 

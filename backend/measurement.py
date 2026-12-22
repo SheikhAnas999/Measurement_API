@@ -21,13 +21,17 @@ BODY_DENSITY = 1010.0
 ROOT_DIR = pathlib.Path(__file__).resolve().parent.parent
 NLF_MODEL_PATH = ROOT_DIR / "models" / "nlf_l_multi.torchscript"
 SMPL_ANTHRO_DIR = ROOT_DIR / "SMPL-Anthropometry"
-SMPLX_MODEL_PATH = SMPL_ANTHRO_DIR / "data" / "smplx" / "SMPLX_NEUTRAL.npz"
+SMPLX_MODEL_PATHS = {
+    "male": SMPL_ANTHRO_DIR / "data" / "smplx" / "SMPLX_MALE.npz",
+    "female": SMPL_ANTHRO_DIR / "data" / "smplx" / "SMPLX_FEMALE.npz",
+}
 
 INCHES_ADJUSTMENT = {
-    "shoulder breadth": 4.0,
+    "shoulder breadth": 5.0,
     "inside leg height": 10.0,
     "arm left length": 3.5,
     "arm right length": 3.5,
+    "neck circumference": 1.5,
 }
 
 # Maps the SMPL-Anthropometry measurement keys we expose to the output field
@@ -61,13 +65,19 @@ def load_nlf_model(model_path: pathlib.Path = NLF_MODEL_PATH):
     return model
 
 
-def load_smplx_body_model():
-    if not SMPLX_MODEL_PATH.exists():
+def load_smplx_body_models() -> dict[str, torch.nn.Module]:
+    """Load the gender-specific SMPL-X meshes once for reuse by the API."""
+    missing = [path for path in SMPLX_MODEL_PATHS.values() if not path.exists()]
+    if missing:
+        missing_paths = ", ".join(str(path) for path in missing)
         raise FileNotFoundError(
-            f"SMPL-X model not found at {SMPLX_MODEL_PATH}. "
+            f"SMPL-X model(s) not found: {missing_paths}. "
             f"Run: python scripts/download_smpl_models.py"
         )
-    return smplx.SMPLX(str(SMPLX_MODEL_PATH), num_betas=10, use_pca=False).to(DEVICE).eval()
+    return {
+        gender: smplx.SMPLX(str(path), num_betas=10, use_pca=False).to(DEVICE).eval()
+        for gender, path in SMPLX_MODEL_PATHS.items()
+    }
 
 
 MAX_IMAGE_SIDE = 512  # long side, px
@@ -106,6 +116,7 @@ def detect_betas(nlf_model, image_bytes: bytes) -> torch.Tensor:
 def fit_and_measure(
     betas: torch.Tensor,
     body_model,
+    gender: str,
     height_cm: float,
     weight_kg: float,
     up_axis: int = 1,
@@ -147,7 +158,7 @@ def fit_and_measure(
         b_fit = b0.clone()
         b_fit[0, 1] = brentq(residual, lo, hi, xtol=1e-3)
 
-    measurer = MeasureBody("smplx")
+    measurer = MeasureBody("smplx", gender=gender.upper())
     measurer.from_verts(verts=torch.tensor(height_scaled(b_fit)))
     measurer.measure(measurer.all_possible_measurements)
     measurer.label_measurements(STANDARD_LABELS)

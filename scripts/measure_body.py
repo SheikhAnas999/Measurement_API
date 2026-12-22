@@ -66,6 +66,7 @@ def detect_betas(model, image_path: pathlib.Path) -> torch.Tensor:
 def fit_and_measure(
     betas: torch.Tensor,
     smpl_anthro_dir: pathlib.Path,
+    gender: str,
     height_cm: float,
     weight_kg: float,
     up_axis: int = 1,
@@ -76,7 +77,7 @@ def fit_and_measure(
     from measure import MeasureBody  # noqa: E402
     from measurement_definitions import STANDARD_LABELS  # noqa: E402
 
-    smplx_model_path = smpl_anthro_dir / "data" / "smplx" / "SMPLX_NEUTRAL.npz"
+    smplx_model_path = smpl_anthro_dir / "data" / "smplx" / f"SMPLX_{gender.upper()}.npz"
     if not smplx_model_path.exists():
         sys.exit(
             f"SMPL-X model not found at {smplx_model_path}. "
@@ -129,7 +130,7 @@ def fit_and_measure(
         print("mass after   :", round(mass_of(b_fit), 1), "kg")
 
     os.chdir(smpl_anthro_dir)  # MeasureBody resolves "data/smplx" relative to CWD
-    measurer = MeasureBody("smplx")
+    measurer = MeasureBody("smplx", gender=gender.upper())
     measurer.from_verts(verts=torch.tensor(height_scaled(b_fit)))
     measurer.measure(measurer.all_possible_measurements)
     measurer.label_measurements(STANDARD_LABELS)
@@ -140,6 +141,12 @@ def main():
     parser.add_argument("--image", required=True, help="Path to a full-body photo")
     parser.add_argument("--height", type=float, required=True, help="Real height in cm")
     parser.add_argument("--weight", type=float, required=True, help="Real weight in kg")
+    parser.add_argument(
+        "--gender",
+        required=True,
+        choices=("male", "female"),
+        help="Body-model gender",
+    )
     parser.add_argument(
         "--nlf-model",
         default=None,
@@ -171,7 +178,7 @@ def main():
     print("betas shape:", betas.shape)
 
     measurements = fit_and_measure(
-        betas, smpl_anthro_dir, args.height, args.weight
+        betas, smpl_anthro_dir, args.gender, args.height, args.weight
     )
 
     INCHES_ADJUSTMENT = {
@@ -179,6 +186,7 @@ def main():
         "inside leg height": 10.0,
         "arm left length": 3.5,
         "arm right length": 3.5,
+        "neck circumference": 1.5,
     }
 
     print(f"\n{'Measurement':<32}{'cm':>8}{'inches':>9}")
